@@ -1,6 +1,6 @@
 {
   "name": "@wbx-sandbox/tanstack-ai",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "WBX Sandbox provider for TanStack AI: run harness adapters inside isolated WBX Firecracker microVMs through the uniform SandboxHandle",
   "license": "MIT",
   "author": "WBX Sandbox",
