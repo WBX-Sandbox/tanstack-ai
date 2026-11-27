@@ -6,6 +6,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Weekly check against the latest @tanstack/ai-sandbox and the current WBX API, so a
+  # change on either side shows up as a failed run (GitHub e-mails the repository owner).
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -41,5 +46,10 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Use the latest @tanstack/ai-sandbox (scheduled and manual runs)
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: npm install --no-save @tanstack/ai-sandbox@latest && npm ls @tanstack/ai-sandbox
       - if: env.WBXSANDBOX_API_KEY != ''
         run: npm run test:live
+      - if: env.WBXSANDBOX_API_KEY == ''
+        run: echo "::warning::WBXSANDBOX_API_KEY is not set, the live conformance suite was skipped"
