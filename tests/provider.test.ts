@@ -57,7 +57,7 @@ describe('create', () => {
         template: 'base',
         name: 'tanstack-ai-thread-1',
         timeoutSeconds: 1800,
-        onTimeout: 'kill',
+        onTimeout: 'pause',
         metadata: { team: 'a', [INSTANCE_KEY_METADATA]: 'thread-1' },
         env: { A: '1' },
       },
@@ -79,6 +79,47 @@ describe('create', () => {
       mode: 'none',
       ip: 'dual',
     })
+  })
+
+  it('never opens more network than the provider option allows', async () => {
+    const allowlist = { mode: 'allowlist' as const, allow: ['pypi.org'] }
+    for (const network of ['allow', 'ask'] as const) {
+      sandboxes.create.mockResolvedValueOnce(fakeSandbox())
+      await wbxSandbox({ network: allowlist }).create({
+        policy: { capabilities: { network } },
+      })
+    }
+    sandboxes.create.mockResolvedValueOnce(fakeSandbox())
+    await wbxSandbox({ network: { mode: 'none' } }).create({
+      policy: { capabilities: { network: 'allow' } },
+    })
+    expect(sandboxes.create.mock.calls.map((c) => c[0].network)).toEqual([
+      allowlist,
+      allowlist,
+      { mode: 'none' },
+    ])
+  })
+
+  it('passes onTimeout and the idle timeout through', async () => {
+    sandboxes.create.mockResolvedValueOnce(fakeSandbox())
+    await wbxSandbox({ idleTimeoutSeconds: 300, keepDays: 3 }).create({})
+    sandboxes.create.mockResolvedValueOnce(fakeSandbox())
+    await wbxSandbox({ onTimeout: 'kill' }).create({})
+    const [paused, killed] = sandboxes.create.mock.calls.map((c) => c[0])
+    expect(paused).toMatchObject({
+      onTimeout: 'pause',
+      idleTimeoutSeconds: 300,
+      keepDays: 3,
+    })
+    expect(killed.onTimeout).toBe('kill')
+    expect(killed).not.toHaveProperty('idleTimeoutSeconds')
+  })
+
+  it('rejects an idle timeout with onTimeout kill before any request', () => {
+    expect(() =>
+      wbxSandbox({ onTimeout: 'kill', idleTimeoutSeconds: 300 }),
+    ).toThrow("idleTimeoutSeconds needs onTimeout: 'pause'")
+    expect(sandboxes.create).not.toHaveBeenCalled()
   })
 
   it('deletes a new sandbox when setup fails, but keeps an existing one', async () => {

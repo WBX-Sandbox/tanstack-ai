@@ -61,7 +61,8 @@ export const WBX_CAPS: SandboxCapabilities = {
   // original is gone. It holds files only: no memory, no env.
   snapshots: true,
   // `policy.capabilities.network === 'deny'` creates the sandbox with no
-  // network access at all (`network: { mode: 'none' }`).
+  // network access at all (`network: { mode: 'none' }`). A policy never opens
+  // more than the provider's `network` option allows.
   networkPolicy: true,
   // The disk is kept while the sandbox sleeps, pauses or is archived.
   durableFilesystem: true,

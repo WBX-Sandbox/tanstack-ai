@@ -68,11 +68,11 @@ try {
 | `apiKey`             | `WBXSANDBOX_API_KEY`   | WBX Sandbox API key.                                                           |
 | `baseUrl`            | `WBXSANDBOX_URL`       | API address. Defaults to `https://sandbox.wbx.cz`.                             |
 | `template`           | `base`                 | Image of new sandboxes: `base`, `node`, `go`, `rust`, `browser`, and others.   |
-| `timeoutSeconds`     | `1800`                 | Lifetime. When it ends, `onTimeout` decides what happens.                      |
-| `onTimeout`          | `'kill'`               | `'kill'` deletes the sandbox. `'pause'` keeps it with its memory for `resume`. |
-| `idleTimeoutSeconds` | plan default           | Seconds with no commands before the sandbox falls asleep.                      |
+| `timeoutSeconds`     | `1800`                 | Lifetime from create (and from each wake-up). See [Lifetime](#lifetime).       |
+| `onTimeout`          | `'pause'`              | `'pause'` puts the sandbox to sleep. `'kill'` deletes it. See [Lifetime](#lifetime). |
+| `idleTimeoutSeconds` | plan default (10 min)  | Seconds with no commands before the sandbox falls asleep. Only with `'pause'`. |
 | `keepDays`           | plan default           | Days a sleeping sandbox is kept before it is deleted with its files.           |
-| `network`            | full internet          | `{ mode: 'allowlist', allow: [...] }` or `{ mode: 'none' }`.                   |
+| `network`            | full internet          | Upper limit: `{ mode: 'allowlist', allow: [...] }` or `{ mode: 'none' }`. See [Network](#network). |
 | `metadata`           | none                   | Metadata stored on every sandbox the provider creates.                         |
 | `workdir`            | `/home/user/workspace` | Working directory in the VM. The `/workspace` virtual root maps here.          |
 | `maxOutputBytes`     | 16 MiB                 | Most stdout plus stderr one `exec` keeps. More stops the command and rejects. |
@@ -81,12 +81,44 @@ try {
 A create with a deterministic id makes a sandbox named `tanstack-ai-<id>`. The
 same id always returns the same sandbox.
 
+## Lifetime
+
+The lifetime (`timeoutSeconds`) starts when the sandbox is created and starts
+again each time a sleeping sandbox wakes up. Commands do not extend it.
+
+- **`onTimeout: 'pause'` (default).** When the lifetime ends, or after
+  `idleTimeoutSeconds` with no commands, the sandbox falls asleep with its
+  files, memory and processes. The next command, or `resume()` when the thread
+  comes back, wakes it in a few seconds and the agent continues with its
+  uncommitted edits in place. A sleeping sandbox is deleted after `keepDays`
+  (plan default). Its disk is billed as storage while it sleeps.
+- **`onTimeout: 'kill'`.** When the lifetime ends, the sandbox is deleted with
+  its files, also while a command is still running. It never falls asleep, so
+  `idleTimeoutSeconds` is rejected with `'kill'`. A thread that comes back later
+  gets a new sandbox, restored from the last snapshot the framework took
+  (usually the one after setup). Edits made after that snapshot are lost. Use
+  `'kill'` for short, stateless runs, or set a `timeoutSeconds` longer than the
+  longest run.
+
+## Network
+
+The provider's `network` option is the upper limit for every sandbox it
+creates. A policy can only narrow it:
+
+| `policy.capabilities.network` | Sandbox network                                         |
+| ----------------------------- | ------------------------------------------------------- |
+| `'deny'`                      | None (`mode: 'none'`), whatever the provider option is. |
+| `'allow'`, `'ask'`, not set   | The provider option, unchanged. Never more than it.     |
+
+So `network: { mode: 'none' }` on the provider with an `'allow'` policy still
+creates a sandbox without network. A snapshot restore uses the same rule.
+
 ## Capabilities
 
 | Capability            | Supported | Notes                                                                                     |
 | --------------------- | --------- | ----------------------------------------------------------------------------------------- |
 | `fs`                  | yes       | Through the sandbox file API. `lstat` runs `stat` in the VM.                              |
-| `exec`                | yes       | Separate `stdout` and `stderr`, real exit codes, no time limit. An abort kills the group. |
+| `exec`                | yes       | Separate `stdout` and `stderr`, real exit codes. No limit per command, but the sandbox lifetime applies. An abort kills the group. |
 | `env`                 | yes       | Per-command env, merged over `env.set()`. The API key never enters the VM.                |
 | `ports`               | yes       | `ports.connect(port)` returns an HTTPS URL and the `X-WBX-Token` header.                  |
 | `snapshots`           | yes       | A copy of the disk (files only). `restoreSnapshot()` creates a new sandbox from it.       |
@@ -94,7 +126,7 @@ same id always returns the same sandbox.
 | `backgroundProcesses` | yes       | `spawn()` uses the process API. A process does not depend on an open connection.          |
 | `writableStdin`       | yes       | `stdin.write()` and `stdin.end()` map to the process stdin API.                           |
 | `killableProcesses`   | yes       | Measured. `kill()` signals the process group, then sends `SIGKILL` to the group.          |
-| `networkPolicy`       | yes       | A `network: 'deny'` policy creates the sandbox with no network.                           |
+| `networkPolicy`       | yes       | A `network: 'deny'` policy creates the sandbox with no network. See [Network](#network).  |
 | `fork`                | yes       | Copies the disk into a new sandbox on the same server. Memory and processes stay behind.  |
 
 Snapshots count against your plan. The framework deletes a snapshot through

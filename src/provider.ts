@@ -23,24 +23,37 @@ export interface WbxSandboxConfig {
   /** Template (image) for new sandboxes, e.g. `base`. Defaults to the account default. */
   template?: string
   /**
-   * Lifetime in seconds. When it ends, `onTimeout` decides what happens.
-   * Defaults to 1800 (30 minutes). A sandbox with no commands for 10 minutes
-   * falls asleep before that and wakes on the next command.
+   * Lifetime in seconds, counted from the moment the sandbox is created (and
+   * again from each wake-up). Commands do not extend it. When it ends,
+   * `onTimeout` decides what happens. Defaults to 1800 (30 minutes).
    */
   timeoutSeconds?: number
   /**
-   * What happens when the lifetime ends: `kill` (the default) deletes the
-   * sandbox, `pause` keeps it with its memory so `resume` continues it.
+   * What happens when the lifetime ends:
+   * - `pause` (the default) puts the sandbox to sleep with its files, memory
+   *   and processes. The next command or `resume` wakes it and the agent
+   *   continues where it stopped. With `pause`, a sandbox with no commands
+   *   for `idleTimeoutSeconds` also falls asleep. A sleeping sandbox is
+   *   deleted after `keepDays`; its disk is billed as storage meanwhile.
+   * - `kill` deletes the sandbox with its files, even while a command runs.
+   *   A thread that comes back later gets a new sandbox, restored from the
+   *   last snapshot the framework took (usually the one after setup), so
+   *   uncommitted edits made after that snapshot are lost.
    */
   onTimeout?: 'kill' | 'pause'
-  /** Seconds without commands before the sandbox falls asleep. Defaults to the plan's value. */
+  /**
+   * Seconds without commands before the sandbox falls asleep. Only with
+   * `onTimeout: 'pause'`. Defaults to the plan's value (10 minutes).
+   */
   idleTimeoutSeconds?: number
-  /** Days a sleeping sandbox is kept before it is deleted with its files. */
+  /** Days a sleeping sandbox is kept before it is deleted with its files. Defaults to the plan's value. */
   keepDays?: number
   /**
    * Network of new sandboxes: `full` internet (the default), `allowlist`
-   * (only `allow`), or `none`. A `network: 'deny'` policy always wins and
-   * creates the sandbox with `mode: 'none'`.
+   * (only `allow`), or `none`. This is the upper limit. A policy can only
+   * narrow it: `policy.capabilities.network: 'deny'` always wins and creates
+   * the sandbox with `mode: 'none'`; `allow` and `ask` keep this setting and
+   * never open more than it allows.
    */
   network?: NetworkOptions
   /** Metadata stored on every sandbox this provider creates. */
@@ -88,6 +101,12 @@ class WbxProvider implements SandboxProvider {
   private readonly client: WbxClientLike
 
   constructor(private readonly config: WbxSandboxConfig) {
+    // The API rejects an idle timeout without `pause` on every create. Say so
+    // once, here, rather than on the first run.
+    if (config.idleTimeoutSeconds !== undefined && config.onTimeout === 'kill')
+      throw new Error(
+        "wbxSandbox: idleTimeoutSeconds needs onTimeout: 'pause' (a sandbox with onTimeout: 'kill' never falls asleep)",
+      )
     this.client = new WBX({
       ...(config.apiKey !== undefined ? { apiKey: config.apiKey } : {}),
       ...(config.baseUrl !== undefined ? { baseURL: config.baseUrl } : {}),
@@ -126,7 +145,7 @@ class WbxProvider implements SandboxProvider {
         : {}),
       ...(input.id !== undefined ? { name: sandboxName(input.id) } : {}),
       timeoutSeconds: c.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS,
-      onTimeout: c.onTimeout ?? 'kill',
+      onTimeout: c.onTimeout ?? 'pause',
       ...(c.idleTimeoutSeconds !== undefined
         ? { idleTimeoutSeconds: c.idleTimeoutSeconds }
         : {}),
