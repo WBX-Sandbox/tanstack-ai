@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0 (2026-12-11)
+
+- New option `secrets`: names of secrets saved in the WBX Sandbox portal (e.g. `['GITHUB_TOKEN']`). Each becomes the environment variable `$NAME` in every sandbox the provider creates or restores from a snapshot. The value never passes through the agent and is shown as `[secret NAME]` in command output and files.
+- Uses `wbxsandbox` ^0.5.0 (was ^0.3.0).
+
 ## 0.2.0 (2026-12-07)
 
 - **Breaking:** `onTimeout` defaults to `'pause'` (was `'kill'`). When the lifetime ends, or after the idle timeout, the sandbox falls asleep with its files and memory, and a thread that comes back continues with its uncommitted edits. Set `onTimeout: 'kill'` to keep the old behavior.

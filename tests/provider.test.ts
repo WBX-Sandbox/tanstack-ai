@@ -115,6 +115,23 @@ describe('create', () => {
     expect(killed).not.toHaveProperty('idleTimeoutSeconds')
   })
 
+  it('passes secrets by name, also when restoring a snapshot', async () => {
+    sandboxes.create.mockResolvedValueOnce(fakeSandbox())
+    await wbxSandbox({ secrets: ['GITHUB_TOKEN'] }).create({})
+    sandboxes.create.mockResolvedValueOnce(fakeSandbox())
+    await wbxSandbox({ secrets: ['GITHUB_TOKEN'] }).restoreSnapshot?.({
+      snapshotId: 'snap_1',
+    })
+    sandboxes.create.mockResolvedValueOnce(fakeSandbox())
+    await wbxSandbox({ secrets: [] }).create({})
+    const [created, restored, none] = sandboxes.create.mock.calls.map(
+      (c) => c[0],
+    )
+    expect(created.secrets).toEqual(['GITHUB_TOKEN'])
+    expect(restored.secrets).toEqual(['GITHUB_TOKEN'])
+    expect(none).not.toHaveProperty('secrets')
+  })
+
   it('rejects an idle timeout with onTimeout kill before any request', () => {
     expect(() =>
       wbxSandbox({ onTimeout: 'kill', idleTimeoutSeconds: 300 }),

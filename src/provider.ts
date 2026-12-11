@@ -59,6 +59,13 @@ export interface WbxSandboxConfig {
   /** Metadata stored on every sandbox this provider creates. */
   metadata?: Record<string, string>
   /**
+   * Names of secrets saved in the WBX Sandbox portal, e.g. `['GITHUB_TOKEN']`.
+   * Each becomes the environment variable `$NAME` in every sandbox this provider
+   * creates; the value never passes through the agent and is shown as
+   * `[secret NAME]` in command output and files. Needs the `secrets` feature.
+   */
+  secrets?: string[]
+  /**
    * Working directory inside the VM. The `/workspace` virtual root maps here.
    * Defaults to `/home/user/workspace`.
    */
@@ -155,6 +162,9 @@ class WbxProvider implements SandboxProvider {
         ? { env: input.env }
         : {}),
       ...(network !== undefined ? { network } : {}),
+      ...(c.secrets !== undefined && c.secrets.length > 0
+        ? { secrets: [...c.secrets] }
+        : {}),
     }
   }
 

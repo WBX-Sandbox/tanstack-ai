@@ -74,6 +74,7 @@ try {
 | `keepDays`           | plan default           | Days a sleeping sandbox is kept before it is deleted with its files.           |
 | `network`            | full internet          | Upper limit: `{ mode: 'allowlist', allow: [...] }` or `{ mode: 'none' }`. See [Network](#network). |
 | `metadata`           | none                   | Metadata stored on every sandbox the provider creates.                         |
+| `secrets`            | none                   | Names of secrets saved in the WBX Sandbox portal, set as `$NAME` in every sandbox; the agent never sees the value. |
 | `workdir`            | `/home/user/workspace` | Working directory in the VM. The `/workspace` virtual root maps here.          |
 | `maxOutputBytes`     | 16 MiB                 | Most stdout plus stderr one `exec` keeps. More stops the command and rejects. |
 | `logger`             | none                   | `{ warn(message, meta?) }`. Receives a kill or a cleanup delete that failed.  |
